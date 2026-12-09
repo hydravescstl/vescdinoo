@@ -1,10 +1,5 @@
 # version: v3 | file: core/vescdino_packer_v3.py
-"""
-Бинарный упаковщик массивов телеметрии для сверхбыстрой передачи в Telegram Mini App.
-Формат: zlib-сжатый бинарный буфер (RFC 1950 deflate) с заголовком VDN1 и массивами Float32.
-На клиенте (JS) распаковывается нативным DecompressionStream('deflate') прямо в Float32Array
-без затрат на парсинг JSON (30 000+ точек распаковываются за ~2-3 мс).
-"""
+"""\nБинарный упаковщик массивов телеметрии для сверхбыстрой передачи в Telegram Mini App.\nФормат: zlib-сжатый бинарный буфер (RFC 1950 deflate) с заголовком VDN1 и массивами Float32.\nНа клиенте (JS) распаковывается нативным DecompressionStream('deflate') прямо в Float32Array\nбез затрат на парсинг JSON (30 000+ точек распаковываются за ~2-3 мс).\n"""
 
 import os
 import struct
@@ -35,10 +30,7 @@ GPS_CHANNELS = ("lat", "lon")
 
 
 def pack_analysis_result(result: AnalysisResult, output_path: str, compression_level: int = 6) -> int:
-    """
-    Упаковывает массивы AnalysisResult в сжатый бинарный файл.
-    Возвращает размер итогового файла в байтах.
-    """
+    """\n    Упаковывает массивы AnalysisResult в сжатый бинарный файл.\n    Возвращает размер итогового файла в байтах.\n    """
     n_points = len(result.time_s)
     if n_points == 0:
         raise ValueError("Невозможно упаковать пустой результат анализа (0 точек).")
@@ -79,9 +71,7 @@ def pack_analysis_result(result: AnalysisResult, output_path: str, compression_l
 
 
 def unpack_binary_file(file_path: str) -> Dict[str, np.ndarray]:
-    """
-    Распаковывает бинарный файл обратно в словарь NumPy-массивов (для тестов и отладки).
-    """
+    """\n    Распаковывает бинарный файл обратно в словарь NumPy-массивов (для тестов и отладки).\n    """
     with open(file_path, "rb") as f:
         compressed_payload = f.read()
 

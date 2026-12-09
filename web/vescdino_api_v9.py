@@ -1,13 +1,5 @@
 # version: v9 | file: web/vescdino_api_v9.py
-"""
-FastAPI бэкенд для Telegram Mini App (виртуальный диностенд).
-Обеспечивает:
-- Криптографическую проверку подписи Telegram WebApp initData (HMAC-SHA256)
-- Управление гаражом (профили транспорта)
-- Загрузку CSV-логов VESC Tool и выгрузку Live GPS треков с телефона
-- Отдачу сжатых бинарных пакетов телеметрии для 60 FPS Canvas
-- Отдачу интерфейса Mini App (vescdino_ui_v6.html)
-"""
+"""\nFastAPI бэкенд для Telegram Mini App (виртуальный диностенд).\nОбеспечивает:\n- Криптографическую проверку подписи Telegram WebApp initData (HMAC-SHA256)\n- Управление гаражом (профили транспорта)\n- Загрузку CSV-логов VESC Tool и выгрузку Live GPS треков с телефона\n- Отдачу сжатых бинарных пакетов телеметрии для 60 FPS Canvas\n- Отдачу интерфейса Mini App (vescdino_ui_v6.html)\n"""
 
 import hashlib
 import hmac

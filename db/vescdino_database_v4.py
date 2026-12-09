@@ -1,8 +1,5 @@
 # version: v4 | file: db/vescdino_database_v4.py
-"""
-Асинхронный слой работы с базой данных SQLite (aiosqlite).
-Управляет пользователями, профилями транспорта (гаражом) и метаданными заездов.
-"""
+"""\nАсинхронный слой работы с базой данных SQLite (aiosqlite).\nУправляет пользователями, профилями транспорта (гаражом) и метаданными заездов.\n"""
 
 import os
 from typing import Any, Dict, List, Optional
@@ -41,13 +38,7 @@ class DatabaseManager:
         async with self._connect() as db:
             await db.execute("PRAGMA foreign_keys = ON;")
             await db.execute(
-                """
-                INSERT INTO users (telegram_id, username, first_name)
-                VALUES (?, ?, ?)
-                ON CONFLICT(telegram_id) DO UPDATE SET
-                    username = COALESCE(excluded.username, users.username),
-                    first_name = COALESCE(excluded.first_name, users.first_name)
-                """,
+                """\n                INSERT INTO users (telegram_id, username, first_name)\n                VALUES (?, ?, ?)\n                ON CONFLICT(telegram_id) DO UPDATE SET\n                    username = COALESCE(excluded.username, users.username),\n                    first_name = COALESCE(excluded.first_name, users.first_name)\n                """,
                 (telegram_id, username, first_name),
             )
             await db.commit()
@@ -70,13 +61,7 @@ class DatabaseManager:
         async with self._connect() as db:
             await db.execute("PRAGMA foreign_keys = ON;")
             cursor = await db.execute(
-                """
-                INSERT INTO vehicles (
-                    user_id, name, series_cells, pole_pairs, wheel_diameter_mm,
-                    rider_weight_kg, vehicle_weight_kg, max_battery_current_a, max_phase_current_a
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
+                """\n                INSERT INTO vehicles (\n                    user_id, name, series_cells, pole_pairs, wheel_diameter_mm,\n                    rider_weight_kg, vehicle_weight_kg, max_battery_current_a, max_phase_current_a\n                )\n                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)\n                """,
                 (
                     user_id,
                     name,
@@ -142,26 +127,7 @@ class DatabaseManager:
         async with self._connect() as db:
             await db.execute("PRAGMA foreign_keys = ON;")
             await db.execute(
-                """
-                INSERT INTO rides (
-                    id, user_id, vehicle_id, title, source_type, raw_file_path, packed_data_path,
-                    duration_sec, distance_km, max_speed_kmh, avg_speed_kmh,
-                    start_voltage_v, min_voltage_v, max_voltage_sag_v,
-                    calculated_dcir_mohm, dcir_samples_count,
-                    peak_battery_current_a, peak_phase_current_a, peak_power_w,
-                    energy_consumed_wh, energy_regen_wh, efficiency_wh_km,
-                    max_mosfet_temp_c, max_motor_temp_c, bottlenecks_json
-                )
-                VALUES (
-                    ?, ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?,
-                    ?, ?,
-                    ?, ?, ?,
-                    ?, ?, ?,
-                    ?, ?, ?
-                )
-                """,
+                """\n                INSERT INTO rides (\n                    id, user_id, vehicle_id, title, source_type, raw_file_path, packed_data_path,\n                    duration_sec, distance_km, max_speed_kmh, avg_speed_kmh,\n                    start_voltage_v, min_voltage_v, max_voltage_sag_v,\n                    calculated_dcir_mohm, dcir_samples_count,\n                    peak_battery_current_a, peak_phase_current_a, peak_power_w,\n                    energy_consumed_wh, energy_regen_wh, efficiency_wh_km,\n                    max_mosfet_temp_c, max_motor_temp_c, bottlenecks_json\n                )\n                VALUES (\n                    ?, ?, ?, ?, ?, ?, ?,\n                    ?, ?, ?, ?,\n                    ?, ?, ?,\n                    ?, ?,\n                    ?, ?, ?,\n                    ?, ?, ?,\n                    ?, ?, ?\n                )\n                """,
                 (
                     ride_id,
                     user_id,
@@ -197,14 +163,7 @@ class DatabaseManager:
         async with self._connect() as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
-                """
-                SELECT r.*, v.name AS vehicle_name
-                FROM rides r
-                LEFT JOIN vehicles v ON r.vehicle_id = v.id
-                WHERE r.user_id = ?
-                ORDER BY r.created_at DESC
-                LIMIT ?
-                """,
+                """\n                SELECT r.*, v.name AS vehicle_name\n                FROM rides r\n                LEFT JOIN vehicles v ON r.vehicle_id = v.id\n                WHERE r.user_id = ?\n                ORDER BY r.created_at DESC\n                LIMIT ?\n                """,
                 (user_id, limit),
             )
             rows = await cursor.fetchall()
@@ -216,22 +175,12 @@ class DatabaseManager:
             db.row_factory = aiosqlite.Row
             if user_id is not None:
                 cursor = await db.execute(
-                    """
-                    SELECT r.*, v.name AS vehicle_name
-                    FROM rides r
-                    LEFT JOIN vehicles v ON r.vehicle_id = v.id
-                    WHERE r.id = ? AND r.user_id = ?
-                    """,
+                    """\n                    SELECT r.*, v.name AS vehicle_name\n                    FROM rides r\n                    LEFT JOIN vehicles v ON r.vehicle_id = v.id\n                    WHERE r.id = ? AND r.user_id = ?\n                    """,
                     (ride_id, user_id),
                 )
             else:
                 cursor = await db.execute(
-                    """
-                    SELECT r.*, v.name AS vehicle_name
-                    FROM rides r
-                    LEFT JOIN vehicles v ON r.vehicle_id = v.id
-                    WHERE r.id = ?
-                    """,
+                    """\n                    SELECT r.*, v.name AS vehicle_name\n                    FROM rides r\n                    LEFT JOIN vehicles v ON r.vehicle_id = v.id\n                    WHERE r.id = ?\n                    """,
                     (ride_id,),
                 )
             row = await cursor.fetchone()

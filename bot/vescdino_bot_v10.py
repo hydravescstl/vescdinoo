@@ -1,8 +1,5 @@
 # version: v10 | file: bot/vescdino_bot_v10.py
-"""
-Минимальный Telegram-бот запускатель для Mini App VescDino.
-По команде /start выдаёт кнопку открытия виртуального диностенда.
-"""
+"""\nМинимальный Telegram-бот запускатель для Mini App VescDino.\nПо команде /start выдаёт кнопку открытия виртуального диностенда.\n"""
 
 import os
 from aiogram import Bot, Dispatcher, types
@@ -35,15 +32,13 @@ def build_bot_and_dispatcher():
                 ]
             )
             await message.answer(
-                "Виртуальный диностенд и телеметрия электротранспорта готовы к работе.
-"
+                "Виртуальный диностенд и телеметрия электротранспорта готовы к работе.\n"
                 "Нажми кнопку ниже для загрузки логов VESC или запуска Live GPS трекера:",
                 reply_markup=kb,
             )
         else:
             await message.answer(
-                "Бот запущен в локальном режиме.
-"
+                "Бот запущен в локальном режиме.\n"
                 "Укажи HTTPS-адрес в переменной WEBAPP_URL (например, через Cloudflare Tunnel), "
                 "чтобы активировать кнопку запуска Mini App."
             )

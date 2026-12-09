@@ -1,8 +1,5 @@
 # version: v2 | file: core/vescdino_analyzer_v2.py
-"""
-Ядро физического анализа логов электротранспорта (виртуальный диностенд).
-Поддерживает CSV-логи VESC Tool (Desktop, Android, iOS).
-"""
+"""\nЯдро физического анализа логов электротранспорта (виртуальный диностенд).\nПоддерживает CSV-логи VESC Tool (Desktop, Android, iOS).\n"""
 
 from dataclasses import dataclass, field, asdict
 from typing import Dict, List, Optional, Tuple
@@ -119,9 +116,7 @@ class TelemetryAnalyzer:
     }
 
     def __init__(self, target_dt: float = 0.05):
-        """
-        :param target_dt: Шаг единой временной сетки в секундах (0.05 с = 20 Гц).
-        """
+        """\n        :param target_dt: Шаг единой временной сетки в секундах (0.05 с = 20 Гц).\n        """
         self.target_dt = target_dt
 
     def analyze_vesc_csv(self, file_path: str, params: Optional[VehicleParams] = None) -> AnalysisResult:
@@ -315,11 +310,7 @@ class TelemetryAnalyzer:
         voltage_v: np.ndarray,
         current_bat_a: np.ndarray,
     ) -> Tuple[Optional[float], int]:
-        """
-        Вычисляет динамическое внутреннее сопротивление АКБ (мОм) на резких стартах:
-        DCIR = |dU| / dI.
-        Исключает участки рекуперации и плавного накатывания.
-        """
+        """\n        Вычисляет динамическое внутреннее сопротивление АКБ (мОм) на резких стартах:\n        DCIR = |dU| / dI.\n        Исключает участки рекуперации и плавного накатывания.\n        """
         dt = self.target_dt
         window_steps = max(3, int(round(0.5 / dt)))
         if len(time_s) <= window_steps * 2:

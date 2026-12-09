@@ -1,8 +1,5 @@
 # version: v11 | file: vescdino_main_v11.py
-"""
-Единая точка входа проекта VescDino.
-Одновременно запускает FastAPI-сервер Mini App и фоновый polling Telegram-бота (если задан BOT_TOKEN).
-"""
+"""\nЕдиная точка входа проекта VescDino.\nОдновременно запускает FastAPI-сервер Mini App и фоновый polling Telegram-бота (если задан BOT_TOKEN).\n"""
 
 import asyncio
 import os
