@@ -1,0 +1,253 @@
+# version: v4 | file: db/vescdino_database_v4.py
+"""
+Асинхронный слой работы с базой данных SQLite (aiosqlite).
+Управляет пользователями, профилями транспорта (гаражом) и метаданными заездов.
+"""
+
+import os
+from typing import Any, Dict, List, Optional
+import aiosqlite
+
+
+class DatabaseManager:
+    """Менеджер асинхронных подключений и запросов к SQLite."""
+
+    def __init__(self, db_path: str = "storage/vescdino.db", schema_path: str = "db/vescdino_schema_v1.sql"):
+        self.db_path = db_path
+        self.schema_path = schema_path
+
+    async def init_db(self) -> None:
+        """Создаёт файл базы данных и применяет DDL-схему при первом запуске."""
+        os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
+        with open(self.schema_path, "r", encoding="utf-8") as f:
+            schema_sql = f.read()
+
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.executescript(schema_sql)
+            await db.commit()
+
+    def _connect(self) -> aiosqlite.Connection:
+        return aiosqlite.connect(self.db_path)
+
+    # --- Пользователи ---
+
+    async def upsert_user(
+        self,
+        telegram_id: int,
+        username: Optional[str] = None,
+        first_name: Optional[str] = None,
+    ) -> None:
+        """Создаёт пользователя или обновляет его имя/никнейм при входе в Mini App."""
+        async with self._connect() as db:
+            await db.execute("PRAGMA foreign_keys = ON;")
+            await db.execute(
+                """
+                INSERT INTO users (telegram_id, username, first_name)
+                VALUES (?, ?, ?)
+                ON CONFLICT(telegram_id) DO UPDATE SET
+                    username = COALESCE(excluded.username, users.username),
+                    first_name = COALESCE(excluded.first_name, users.first_name)
+                """,
+                (telegram_id, username, first_name),
+            )
+            await db.commit()
+
+    # --- Гараж (профили электротранспорта) ---
+
+    async def create_vehicle(
+        self,
+        user_id: int,
+        name: str,
+        series_cells: int = 20,
+        pole_pairs: int = 15,
+        wheel_diameter_mm: int = 280,
+        rider_weight_kg: float = 50.0,
+        vehicle_weight_kg: float = 35.0,
+        max_battery_current_a: Optional[float] = None,
+        max_phase_current_a: Optional[float] = None,
+    ) -> int:
+        """Добавляет новый конфиг транспорта в гараж пользователя и возвращает его ID."""
+        async with self._connect() as db:
+            await db.execute("PRAGMA foreign_keys = ON;")
+            cursor = await db.execute(
+                """
+                INSERT INTO vehicles (
+                    user_id, name, series_cells, pole_pairs, wheel_diameter_mm,
+                    rider_weight_kg, vehicle_weight_kg, max_battery_current_a, max_phase_current_a
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    name,
+                    series_cells,
+                    pole_pairs,
+                    wheel_diameter_mm,
+                    rider_weight_kg,
+                    vehicle_weight_kg,
+                    max_battery_current_a,
+                    max_phase_current_a,
+                ),
+            )
+            await db.commit()
+            return cursor.lastrowid
+
+    async def get_user_vehicles(self, user_id: int) -> List[Dict[str, Any]]:
+        """Возвращает список всех транспортных средств пользователя."""
+        async with self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            cursor = await db.execute(
+                "SELECT * FROM vehicles WHERE user_id = ? ORDER BY created_at DESC",
+                (user_id,),
+            )
+            rows = await cursor.fetchall()
+            return [dict(row) for row in rows]
+
+    async def get_vehicle(self, vehicle_id: int, user_id: int) -> Optional[Dict[str, Any]]:
+        """Возвращает конкретный конфиг транспорта с проверкой владельца."""
+        async with self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            cursor = await db.execute(
+                "SELECT * FROM vehicles WHERE id = ? AND user_id = ?",
+                (vehicle_id, user_id),
+            )
+            row = await cursor.fetchone()
+            return dict(row) if row else None
+
+    async def delete_vehicle(self, vehicle_id: int, user_id: int) -> bool:
+        """Удаляет конфиг транспорта пользователя."""
+        async with self._connect() as db:
+            await db.execute("PRAGMA foreign_keys = ON;")
+            cursor = await db.execute(
+                "DELETE FROM vehicles WHERE id = ? AND user_id = ?",
+                (vehicle_id, user_id),
+            )
+            await db.commit()
+            return cursor.rowcount > 0
+
+    # --- Заезды и телеметрия ---
+
+    async def save_ride(
+        self,
+        ride_id: str,
+        user_id: int,
+        vehicle_id: Optional[int],
+        title: str,
+        source_type: str,
+        raw_file_path: str,
+        packed_data_path: str,
+        summary: Dict[str, Any],
+    ) -> None:
+        """Сохраняет рассчитанную сводку заезда в базу данных."""
+        async with self._connect() as db:
+            await db.execute("PRAGMA foreign_keys = ON;")
+            await db.execute(
+                """
+                INSERT INTO rides (
+                    id, user_id, vehicle_id, title, source_type, raw_file_path, packed_data_path,
+                    duration_sec, distance_km, max_speed_kmh, avg_speed_kmh,
+                    start_voltage_v, min_voltage_v, max_voltage_sag_v,
+                    calculated_dcir_mohm, dcir_samples_count,
+                    peak_battery_current_a, peak_phase_current_a, peak_power_w,
+                    energy_consumed_wh, energy_regen_wh, efficiency_wh_km,
+                    max_mosfet_temp_c, max_motor_temp_c, bottlenecks_json
+                )
+                VALUES (
+                    ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?,
+                    ?, ?, ?,
+                    ?, ?,
+                    ?, ?, ?,
+                    ?, ?, ?,
+                    ?, ?, ?
+                )
+                """,
+                (
+                    ride_id,
+                    user_id,
+                    vehicle_id,
+                    title,
+                    source_type,
+                    raw_file_path,
+                    packed_data_path,
+                    summary["duration_sec"],
+                    summary["distance_km"],
+                    summary["max_speed_kmh"],
+                    summary["avg_speed_kmh"],
+                    summary["start_voltage_v"],
+                    summary["min_voltage_v"],
+                    summary["max_voltage_sag_v"],
+                    summary["calculated_dcir_mohm"],
+                    summary["dcir_samples_count"],
+                    summary["peak_battery_current_a"],
+                    summary["peak_phase_current_a"],
+                    summary["peak_power_w"],
+                    summary["energy_consumed_wh"],
+                    summary["energy_regen_wh"],
+                    summary["efficiency_wh_km"],
+                    summary["max_mosfet_temp_c"],
+                    summary["max_motor_temp_c"],
+                    summary["bottlenecks_json"],
+                ),
+            )
+            await db.commit()
+
+    async def get_user_rides(self, user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
+        """Возвращает историю заездов пользователя (от свежих к старым)."""
+        async with self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            cursor = await db.execute(
+                """
+                SELECT r.*, v.name AS vehicle_name
+                FROM rides r
+                LEFT JOIN vehicles v ON r.vehicle_id = v.id
+                WHERE r.user_id = ?
+                ORDER BY r.created_at DESC
+                LIMIT ?
+                """,
+                (user_id, limit),
+            )
+            rows = await cursor.fetchall()
+            return [dict(row) for row in rows]
+
+    async def get_ride(self, ride_id: str, user_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
+        """Возвращает детальную сводку заезда по UUID."""
+        async with self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            if user_id is not None:
+                cursor = await db.execute(
+                    """
+                    SELECT r.*, v.name AS vehicle_name
+                    FROM rides r
+                    LEFT JOIN vehicles v ON r.vehicle_id = v.id
+                    WHERE r.id = ? AND r.user_id = ?
+                    """,
+                    (ride_id, user_id),
+                )
+            else:
+                cursor = await db.execute(
+                    """
+                    SELECT r.*, v.name AS vehicle_name
+                    FROM rides r
+                    LEFT JOIN vehicles v ON r.vehicle_id = v.id
+                    WHERE r.id = ?
+                    """,
+                    (ride_id,),
+                )
+            row = await cursor.fetchone()
+            return dict(row) if row else None
+
+    async def delete_ride(self, ride_id: str, user_id: int) -> Optional[Dict[str, Any]]:
+        """Удаляет запись о заезде из БД и возвращает удалённую строку (чтобы очистить файлы с диска)."""
+        ride = await self.get_ride(ride_id, user_id)
+        if not ride:
+            return None
+
+        async with self._connect() as db:
+            await db.execute("PRAGMA foreign_keys = ON;")
+            await db.execute(
+                "DELETE FROM rides WHERE id = ? AND user_id = ?",
+                (ride_id, user_id),
+            )
+            await db.commit()
+        return ride

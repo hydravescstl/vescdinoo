@@ -1,0 +1,262 @@
+<!-- version: v6 | file: web/static/vescdino_ui_v6.html -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VescDino — Виртуальный диностенд</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <link rel="stylesheet" href="vescdino_style_v7.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Верхняя панель -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>VescDino <span class="badge">DYNO</span></h1>
+      </div>
+      <div class="vehicle-selector-wrap">
+        <select id="activeVehicleSelect" aria-label="Активный транспорт">
+          <option value="">По умолчанию (20S / 280мм)</option>
+        </select>
+      </div>
+    </header>
+
+    <!-- Основная область контента -->
+    <main class="content">
+      <!-- ВКЛАДКА 1: АНАЛИЗАТОР И СПИСОК ЗАЕЗДОВ -->
+      <section id="tab-rides" class="tab-view active">
+        <!-- Блок загрузки нового лога -->
+        <div class="card upload-card">
+          <div class="card-header">
+            <h2>Загрузить лог контроллера</h2>
+            <span class="hint">VESC CSV</span>
+          </div>
+          <form id="uploadForm" class="upload-form">
+            <input type="text" id="rideTitleInput" placeholder="Название заезда (необязательно)" maxlength="64" />
+            <div class="upload-actions">
+              <label class="file-btn" for="csvFileInput">
+                <span id="fileNameLabel">Выбрать .CSV файл</span>
+                <input type="file" id="csvFileInput" accept=".csv,.txt" required />
+              </label>
+              <button type="submit" id="uploadSubmitBtn" class="btn-primary">Анализ</button>
+            </div>
+          </form>
+          <div id="uploadStatus" class="status-msg hidden"></div>
+        </div>
+
+        <!-- Детальный просмотр выбранного заезда (Диностенд) -->
+        <div id="rideDetailView" class="ride-detail hidden">
+          <div class="detail-topbar">
+            <button id="backToListBtn" class="btn-ghost">← К списку</button>
+            <h2 id="detailTitle" class="detail-title">Заезд</h2>
+            <button id="deleteRideBtn" class="btn-danger-sm" title="Удалить заезд">✕</button>
+          </div>
+
+          <!-- Сводные карточки физики -->
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <span class="kpi-label">Макс. скорость</span>
+              <span class="kpi-val" id="kpiMaxSpeed">0.0 <small>км/ч</small></span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">Пик мощности</span>
+              <span class="kpi-val accent" id="kpiPeakPower">0 <small>Вт</small></span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">DCIR батареи</span>
+              <span class="kpi-val warn" id="kpiDcir">— <small>мОм</small></span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">Просадка АКБ</span>
+              <span class="kpi-val" id="kpiSag">0.0 <small>В</small></span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">Пик тока БАТ / ФАЗ</span>
+              <span class="kpi-val" id="kpiCurrents">0 / 0 <small>А</small></span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">Расход / Дистанция</span>
+              <span class="kpi-val" id="kpiEfficiency">0 <small>Вт·ч/км</small></span>
+            </div>
+          </div>
+
+          <!-- Диагностика узких мест -->
+          <div id="bottlenecksContainer" class="bottlenecks-list"></div>
+
+          <!-- Панель управления масштабом графиков -->
+          <div class="chart-toolbar">
+            <span class="cursor-readout" id="cursorReadout">Коснитесь графика для замера точки</span>
+            <button id="resetZoomBtn" class="btn-ghost-sm">Сброс зума</button>
+          </div>
+
+          <!-- 4 синхронизированных графика на чистом HTML5 Canvas -->
+          <div class="charts-stack" id="chartsStack">
+            <div class="chart-panel">
+              <div class="chart-title">
+                <span>Скорость (км/ч)</span>
+                <span class="val-live" id="valSpeed">—</span>
+              </div>
+              <canvas id="canvasSpeed"></canvas>
+            </div>
+
+            <div class="chart-panel">
+              <div class="chart-title">
+                <span>Напряжение АКБ (В)</span>
+                <span class="val-live" id="valVoltage">—</span>
+              </div>
+              <canvas id="canvasVoltage"></canvas>
+            </div>
+
+            <div class="chart-panel">
+              <div class="chart-title">
+                <span>Токи: <b class="c-bat">Батарейный</b> / <b class="c-phase">Фазный</b> (А)</span>
+                <span class="val-live" id="valCurrents">—</span>
+              </div>
+              <canvas id="canvasCurrents"></canvas>
+            </div>
+
+            <div class="chart-panel">
+              <div class="chart-title">
+                <span>Температура: <b class="c-mos">MOSFET</b> / <b class="c-mot">Мотор</b> (°C)</span>
+                <span class="val-live" id="valTemps">—</span>
+              </div>
+              <canvas id="canvasTemps"></canvas>
+            </div>
+          </div>
+
+          <!-- Карта трека (если есть GPS) -->
+          <div id="mapCard" class="card map-card hidden">
+            <div class="card-header">
+              <h3>GPS-трек маршрута</h3>
+              <span class="hint" id="gpsCoordsLabel">Синхронизирован с курсором</span>
+            </div>
+            <div id="rideMap" class="ride-map"></div>
+          </div>
+        </div>
+
+        <!-- Список сохранённых заездов -->
+        <div id="ridesListContainer" class="rides-list">
+          <div class="empty-state">Загрузка истории заездов...</div>
+        </div>
+      </section>
+
+      <!-- ВКЛАДКА 2: LIVE GPS-ТРЕКЕР -->
+      <section id="tab-live" class="tab-view">
+        <div class="card live-card">
+          <div class="card-header">
+            <h2>Live GPS + Акселерометр</h2>
+            <span class="live-badge" id="liveStateBadge">ОЖИДАНИЕ</span>
+          </div>
+
+          <div class="live-speedometer">
+            <div class="live-speed-num" id="liveSpeedVal">0.0</div>
+            <div class="live-speed-unit">км/ч</div>
+          </div>
+
+          <div class="live-stats-row">
+            <div class="live-stat">
+              <span class="lbl">Дистанция</span>
+              <span class="val" id="liveDistVal">0.00 км</span>
+            </div>
+            <div class="live-stat">
+              <span class="lbl">Макс. скорость</span>
+              <span class="val" id="liveMaxSpeedVal">0.0 км/ч</span>
+            </div>
+            <div class="live-stat">
+              <span class="lbl">Перегрузка (G)</span>
+              <span class="val" id="liveGForceVal">0.00 g</span>
+            </div>
+            <div class="live-stat">
+              <span class="lbl">Точек в памяти</span>
+              <span class="val" id="livePointsCount">0</span>
+            </div>
+          </div>
+
+          <div class="live-controls">
+            <button id="liveStartBtn" class="btn-primary btn-lg">▶ Старт записи</button>
+            <button id="liveStopBtn" class="btn-danger btn-lg hidden">■ Стоп</button>
+          </div>
+
+          <div id="liveUploadBox" class="live-upload-box hidden">
+            <input type="text" id="liveRideTitle" placeholder="Название трека (например, Тест разгона)" />
+            <div class="live-upload-btns">
+              <button id="liveSaveServerBtn" class="btn-primary">Выгрузить на сервер</button>
+              <button id="liveDiscardBtn" class="btn-ghost">Очистить</button>
+            </div>
+          </div>
+
+          <p class="live-note">
+            Точки пишутся в локальное хранилище телефона (<code>localStorage</code>) — при потере интернета заезд не пропадёт.
+          </p>
+        </div>
+      </section>
+
+      <!-- ВКЛАДКА 3: ГАРАЖ (ПРОФИЛИ ТРАНСПОРТА) -->
+      <section id="tab-garage" class="tab-view">
+        <div class="card">
+          <div class="card-header">
+            <h2>Добавить конфиг транспорта</h2>
+          </div>
+          <form id="vehicleForm" class="garage-form">
+            <div class="form-row">
+              <label>Название конфига</label>
+              <input type="text" id="vName" placeholder="Например: Dualtron Thunder 20S" required />
+            </div>
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label>Батарея (S)</label>
+                <input type="number" id="vSeries" value="20" min="4" max="48" required />
+              </div>
+              <div class="form-row">
+                <label>Пар полюсов</label>
+                <input type="number" id="vPoles" value="15" min="1" max="50" required />
+              </div>
+              <div class="form-row">
+                <label>Колесо (мм)</label>
+                <input type="number" id="vWheel" value="280" min="80" max="800" required />
+              </div>
+              <div class="form-row">
+                <label>Вес райдера (кг)</label>
+                <input type="number" id="vRiderWeight" value="50" min="20" max="180" step="0.5" />
+              </div>
+              <div class="form-row">
+                <label>Лимит БАТ тока (А)</label>
+                <input type="number" id="vBatLimit" placeholder="Опционально" min="1" max="1500" />
+              </div>
+              <div class="form-row">
+                <label>Лимит ФАЗ тока (А)</label>
+                <input type="number" id="vPhaseLimit" placeholder="Опционально" min="1" max="2500" />
+              </div>
+            </div>
+            <button type="submit" class="btn-primary">Сохранить в гараж</button>
+          </form>
+        </div>
+
+        <div id="garageList" class="garage-list"></div>
+      </section>
+    </main>
+
+    <!-- Нижняя навигация -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-target="tab-rides">
+        <span class="nav-icon">📊</span>
+        <span>Диностенд</span>
+      </button>
+      <button class="nav-item" data-target="tab-live">
+        <span class="nav-icon">📡</span>
+        <span>Live Трекер</span>
+      </button>
+      <button class="nav-item" data-target="tab-garage">
+        <span class="nav-icon">⚡</span>
+        <span>Гараж</span>
+      </button>
+    </nav>
+  </div>
+
+  <script src="vescdino_app_v8.js"></script>
+</body>
+</html>
