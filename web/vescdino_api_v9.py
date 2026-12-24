@@ -47,7 +47,8 @@ app = FastAPI(title="VescDino Telemetry API", version="v9", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["https://vescdino.pages.dev", "https://vescdinoo.onrender.com"],
+    allow_origin_regex=r"https://[a-z0-9-]+\.vescdino\.pages\.dev",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

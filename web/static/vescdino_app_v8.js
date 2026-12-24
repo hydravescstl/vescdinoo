@@ -8,6 +8,12 @@
  * - Live GPS + Accelerometer трекер с буферизацией в localStorage
  */
 
+const API_BASE_URL = "";
+
+function apiFetch(path, options) {
+  return fetch(API_BASE_URL + path, options);
+}
+
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 if (tg) {
   tg.ready();
@@ -60,7 +66,7 @@ async function initApp() {
 
 async function loadProfileAndVehicles() {
   try {
-    const res = await fetch("/api/me", { headers: getAuthHeaders() });
+    const res = await apiFetch("/api/me", { headers: getAuthHeaders() });
     if (!res.ok) return;
     const data = await res.json();
     state.vehicles = data.vehicles || [];
@@ -117,7 +123,7 @@ document.getElementById("vehicleForm").addEventListener("submit", async (e) => {
     max_phase_current_a: parseFloat(document.getElementById("vPhaseLimit").value) || null,
   };
 
-  const res = await fetch("/api/vehicles", {
+  const res = await apiFetch("/api/vehicles", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify(payload),
@@ -129,7 +135,7 @@ document.getElementById("vehicleForm").addEventListener("submit", async (e) => {
 });
 
 window.deleteVehicle = async function (id) {
-  const res = await fetch(`/api/vehicles/${id}`, {
+  const res = await apiFetch(`/api/vehicles/${id}`, {
     method: "DELETE",
     headers: getAuthHeaders(),
   });
@@ -161,7 +167,7 @@ document.getElementById("uploadForm").addEventListener("submit", async (e) => {
   if (vehId) formData.append("vehicle_id", vehId);
 
   try {
-    const res = await fetch("/api/rides/upload", {
+    const res = await apiFetch("/api/rides/upload", {
       method: "POST",
       headers: getAuthHeaders(),
       body: formData,
@@ -185,7 +191,7 @@ document.getElementById("uploadForm").addEventListener("submit", async (e) => {
 async function loadRidesList() {
   const container = document.getElementById("ridesListContainer");
   try {
-    const res = await fetch("/api/rides", { headers: getAuthHeaders() });
+    const res = await apiFetch("/api/rides", { headers: getAuthHeaders() });
     const data = await res.json();
     state.rides = data.rides || [];
     if (!state.rides.length) {
@@ -226,7 +232,7 @@ document.getElementById("backToListBtn").addEventListener("click", () => {
 
 document.getElementById("deleteRideBtn").addEventListener("click", async () => {
   if (!state.currentRide) return;
-  const res = await fetch(`/api/rides/${state.currentRide.id}`, {
+  const res = await apiFetch(`/api/rides/${state.currentRide.id}`, {
     method: "DELETE",
     headers: getAuthHeaders(),
   });
@@ -297,8 +303,8 @@ async function unpackVDN1(arrayBuffer) {
 
 window.openRideDetail = async function (rideId) {
   const [metaRes, binRes] = await Promise.all([
-    fetch(`/api/rides/${rideId}`, { headers: getAuthHeaders() }),
-    fetch(`/api/rides/${rideId}/binary`, { headers: getAuthHeaders() }),
+    apiFetch(`/api/rides/${rideId}`, { headers: getAuthHeaders() }),
+    apiFetch(`/api/rides/${rideId}/binary`, { headers: getAuthHeaders() }),
   ]);
 
   if (!metaRes.ok || !binRes.ok) return;
@@ -836,7 +842,7 @@ document.getElementById("liveSaveServerBtn").addEventListener("click", async () 
   };
 
   try {
-    const res = await fetch("/api/rides/live", {
+    const res = await apiFetch("/api/rides/live", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...getAuthHeaders() },
       body: JSON.stringify(payload),
