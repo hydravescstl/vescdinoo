@@ -24,7 +24,7 @@ from db.vescdino_database_v4 import DatabaseManager
 
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-DEV_MODE = os.getenv("DEV_MODE", "1").strip() == "1"  # Позволяет локальный тест без Telegram
+DEV_MODE = os.getenv("DEV_MODE", "0").strip() == "1"  # Позволяет локальный тест без Telegram
 RAW_LOGS_DIR = "storage/raw_logs"
 PACKED_DIR = "storage/packed"
 STATIC_DIR = "web/static"
