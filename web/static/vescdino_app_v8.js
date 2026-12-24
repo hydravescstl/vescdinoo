@@ -313,7 +313,12 @@ window.openRideDetail = async function (rideId) {
   const ride = metaData.ride;
   const binBuffer = await binRes.arrayBuffer();
   const telemetry = await unpackVDN1(binBuffer);
+  showRideDetail(ride, telemetry);
+};
 
+function showRideDetail(ride, telemetry) {
+  document.getElementById("testResultTools").classList.add("hidden");
+  document.getElementById("deleteRideBtn").classList.toggle("hidden", !ride.id);
   state.currentRide = ride;
   state.telemetry = telemetry;
   state.viewStartIdx = 0;
@@ -344,7 +349,7 @@ window.openRideDetail = async function (rideId) {
 
   renderAllCharts();
   setupRideMap(telemetry);
-};
+}
 
 // --- Алгоритм прореживания LTTB (Largest-Triangle-Three-Buckets) ---
 function downsampleLTTB(xArr, yArr, startIdx, endIdx, threshold) {
@@ -678,10 +683,15 @@ window.addEventListener("resize", () => {
 // --- Карта GPS трека (Leaflet + CartoDB Dark Matter) ---
 function setupRideMap(telemetry) {
   const mapCard = document.getElementById("mapCard");
+  if (typeof L === "undefined") {
+    mapCard.classList.add("hidden");
+    return;
+  }
   const coords = [];
   if (telemetry.hasGps) {
-    for (let i = 0; i < telemetry.nPoints; i += 2) {
-      if (telemetry.lat[i] !== 0 && telemetry.lon[i] !== 0) {
+    for (let i = 0; i < telemetry.nPoints; i += 1) {
+      if (Number.isFinite(telemetry.lat[i]) && Number.isFinite(telemetry.lon[i]) &&
+          (telemetry.lat[i] !== 0 || telemetry.lon[i] !== 0)) {
         coords.push([telemetry.lat[i], telemetry.lon[i]]);
       }
     }
@@ -753,62 +763,8 @@ window.addEventListener("devicemotion", (e) => {
   }
 });
 
-document.getElementById("liveStartBtn").addEventListener("click", () => {
-  if (!("geolocation" in navigator)) {
-    alert("Геолокация не поддерживается этим устройством.");
-    return;
-  }
-
-  livePoints = [];
-  localStorage.removeItem(LIVE_STORAGE_KEY);
-  document.getElementById("liveUploadBox").classList.add("hidden");
-  document.getElementById("liveStartBtn").classList.add("hidden");
-  document.getElementById("liveStopBtn").classList.remove("hidden");
-
-  const badge = document.getElementById("liveStateBadge");
-  badge.textContent = "ЗАПИСЬ GPS";
-  badge.classList.add("recording");
-
-  liveWatchId = navigator.geolocation.watchPosition(
-    (pos) => {
-      const speedKmh = pos.coords.speed !== null && pos.coords.speed >= 0 ? pos.coords.speed * 3.6 : 0;
-      const pt = {
-        t_ms: pos.timestamp || Date.now(),
-        lat: pos.coords.latitude,
-        lon: pos.coords.longitude,
-        speed_kmh: speedKmh,
-        accel_x: latestAccel.x,
-        accel_y: latestAccel.y,
-        accel_z: latestAccel.z,
-      };
-      livePoints.push(pt);
-      localStorage.setItem(LIVE_STORAGE_KEY, JSON.stringify(livePoints));
-      document.getElementById("liveSpeedVal").textContent = speedKmh.toFixed(1);
-      updateLiveMetricsUI();
-    },
-    (err) => {
-      console.warn("GPS ошибка:", err);
-    },
-    { enableHighAccuracy: true, maximumAge: 500, timeout: 10000 }
-  );
-});
-
-document.getElementById("liveStopBtn").addEventListener("click", () => {
-  if (liveWatchId !== null) {
-    navigator.geolocation.clearWatch(liveWatchId);
-    liveWatchId = null;
-  }
-  document.getElementById("liveStopBtn").classList.add("hidden");
-  document.getElementById("liveStartBtn").classList.remove("hidden");
-
-  const badge = document.getElementById("liveStateBadge");
-  badge.textContent = "ПАУЗА";
-  badge.classList.remove("recording");
-
-  if (livePoints.length >= 5) {
-    document.getElementById("liveUploadBox").classList.remove("hidden");
-  }
-});
+document.getElementById("liveStartBtn").addEventListener("click", () => startGpsRecording());
+document.getElementById("liveStopBtn").addEventListener("click", () => stopGpsRecording());
 
 function updateLiveMetricsUI() {
   document.getElementById("livePointsCount").textContent = livePoints.length;

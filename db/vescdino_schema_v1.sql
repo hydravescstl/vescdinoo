@@ -72,3 +72,14 @@ CREATE TABLE IF NOT EXISTS rides (
 
 CREATE INDEX IF NOT EXISTS idx_vehicles_user ON vehicles(user_id);
 CREATE INDEX IF NOT EXISTS idx_rides_user_created ON rides(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS drag_runs (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    ride_id TEXT REFERENCES rides(id) ON DELETE SET NULL,
+    start_mode TEXT NOT NULL CHECK (start_mode IN ('gps', 'test')),
+    target_kmh INTEGER NOT NULL,
+    splits_json TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_drag_runs_user_created ON drag_runs(user_id, created_at DESC);

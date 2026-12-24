@@ -2,6 +2,8 @@
 """\nАсинхронный слой работы с базой данных SQLite (aiosqlite).\nУправляет пользователями, профилями транспорта (гаражом) и метаданными заездов.\n"""
 
 import os
+import json
+import uuid
 from typing import Any, Dict, List, Optional
 import aiosqlite
 
@@ -200,3 +202,29 @@ class DatabaseManager:
             )
             await db.commit()
         return ride
+
+    async def save_drag_run(self, user_id: int, start_mode: str, target_kmh: int,
+                            splits: Dict[str, float], ride_id: Optional[str]) -> Dict[str, Any]:
+        run_id = str(uuid.uuid4())
+        async with self._connect() as db:
+            await db.execute("PRAGMA foreign_keys = ON")
+            await db.execute(
+                "INSERT INTO drag_runs (id, user_id, ride_id, start_mode, target_kmh, splits_json) VALUES (?, ?, ?, ?, ?, ?)",
+                (run_id, user_id, ride_id, start_mode, target_kmh, json.dumps(splits)),
+            )
+            await db.commit()
+        return {"id": run_id, "start_mode": start_mode, "target_kmh": target_kmh, "splits": splits, "ride_id": ride_id}
+
+    async def get_drag_runs(self, user_id: int) -> List[Dict[str, Any]]:
+        async with self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            cursor = await db.execute(
+                "SELECT * FROM drag_runs WHERE user_id = ? ORDER BY created_at DESC LIMIT 50", (user_id,)
+            )
+            rows = await cursor.fetchall()
+        result = []
+        for row in rows:
+            run = dict(row)
+            run["splits"] = json.loads(run.pop("splits_json"))
+            result.append(run)
+        return result

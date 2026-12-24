@@ -623,3 +623,73 @@ button:active {
 .nav-icon {
   font-size: 18px;
 }
+
+/* Simulation and drag timing */
+.simulation-entry { margin-bottom: 12px; }
+.simulation-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0;
+}
+.simulation-form label, .simulation-actions label {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.simulation-form select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 9px;
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.simulation-form input[type="checkbox"], .simulation-actions input[type="checkbox"] {
+  accent-color: var(--accent);
+  vertical-align: middle;
+}
+.simulation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.simulation-badge {
+  color: #14100a;
+  background: var(--warning);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.live-badge.simulated {
+  background: var(--warning);
+  color: #14100a;
+  box-shadow: 0 0 0 2px rgba(255, 179, 0, 0.25);
+}
+.drag-splits, .drag-report {
+  color: var(--text-main);
+  background: var(--bg-elevated);
+  border-radius: 8px;
+  padding: 10px;
+  margin: 8px 0;
+  white-space: pre-wrap;
+  font-variant-numeric: tabular-nums;
+}
+.drag-splits:empty { display: none; }
+.live-sim-chart { width: 100%; height: 100px; margin-top: 8px; }
+.simulation-flash {
+  position: fixed;
+  inset: 0;
+  background: white;
+  z-index: 1000;
+  pointer-events: none;
+  animation: simulation-flash 350ms ease-out forwards;
+}
+@keyframes simulation-flash { from { opacity: 0.85; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .simulation-flash { display: none; }
+}

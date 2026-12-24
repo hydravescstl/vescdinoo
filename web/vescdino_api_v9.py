@@ -8,7 +8,7 @@ import os
 import time
 import uuid
 from contextlib import asynccontextmanager
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Literal
 from urllib.parse import parse_qsl
 
 import numpy as np
@@ -76,12 +76,25 @@ class LivePoint(BaseModel):
     accel_x: float = 0.0
     accel_y: float = 0.0
     accel_z: float = 0.0
+    voltage_v: Optional[float] = Field(default=None, ge=0, le=500)
+    current_bat_a: Optional[float] = Field(default=None, ge=-3000, le=3000)
+    current_phase_a: Optional[float] = Field(default=None, ge=-5000, le=5000)
+    temp_mosfet_c: Optional[float] = Field(default=None, ge=-50, le=250)
+    temp_motor_c: Optional[float] = Field(default=None, ge=-50, le=250)
 
 
 class LiveRideUploadRequest(BaseModel):
     title: Optional[str] = "Live GPS Заезд"
     vehicle_id: Optional[int] = None
-    points: List[LivePoint]
+    points: List[LivePoint] = Field(..., max_length=10000)
+    start_mode: Literal["gps", "test"] = "gps"
+
+
+class DragRunRequest(BaseModel):
+    start_mode: Literal["gps", "test"]
+    target_kmh: Literal[25, 50, 100, 120]
+    splits: Dict[str, float]
+    ride_id: Optional[str] = None
 
 
 # --- Авторизация Telegram Mini App ---
@@ -277,6 +290,20 @@ async def api_upload_csv_log(
     return {"status": "ok", "packed_bytes": packed_bytes, "ride": ride}
 
 
+@app.post("/api/drag-runs")
+async def api_save_drag_run(payload: DragRunRequest, user: Dict[str, Any] = Depends(get_current_user)):
+    if not payload.splits or any(k not in {"25", "50", "100", "120"} or not 0 < v <= 3600 for k, v in payload.splits.items()):
+        raise HTTPException(status_code=422, detail="Некорректные отсечки")
+    if payload.ride_id and not await db.get_ride(payload.ride_id, user["id"]):
+        raise HTTPException(status_code=404, detail="Заезд не найден")
+    return await db.save_drag_run(user["id"], payload.start_mode, payload.target_kmh, payload.splits, payload.ride_id)
+
+
+@app.get("/api/drag-runs")
+async def api_list_drag_runs(user: Dict[str, Any] = Depends(get_current_user)):
+    return {"runs": await db.get_drag_runs(user["id"])}
+
+
 @app.post("/api/rides/live")
 async def api_upload_live_ride(
     payload: LiveRideUploadRequest,
@@ -309,6 +336,8 @@ async def api_upload_live_ride(
     if len(orig_t) < 3:
         raise HTTPException(status_code=422, detail="Недостаточно уникальных временных меток")
 
+    if orig_t[-1] < 0.4 or orig_t[-1] > 3600:
+        raise HTTPException(status_code=422, detail="Некорректная длительность заезда")
     dt = 0.2
     time_s = np.arange(0.0, orig_t[-1], dt, dtype=np.float64)
     speed_kmh = np.interp(time_s, orig_t, orig_speed)
@@ -321,34 +350,48 @@ async def api_upload_live_ride(
     avg_speed = float(np.mean(moving)) if len(moving) > 0 else 0.0
 
     zeros = np.zeros(len(time_s), dtype=np.float32)
+    def channel(name: str):
+        if payload.start_mode != "test":
+            return zeros
+        values = np.array([getattr(p, name) or 0.0 for p in pts], dtype=np.float64)
+        values = values[unique_mask]
+        return np.interp(time_s, orig_t, values).astype(np.float32)
+
+    voltage = channel("voltage_v")
+    bat = channel("current_bat_a")
+    phase = channel("current_phase_a")
+    power = voltage * bat
+    mosfet = channel("temp_mosfet_c")
+    motor = channel("temp_motor_c")
+    energy = float(trapz_fn(power, time_s) / 3600.0)
     result = AnalysisResult(
         duration_sec=float(time_s[-1]),
         distance_km=distance_km,
         max_speed_kmh=float(np.max(speed_kmh)),
         avg_speed_kmh=avg_speed,
-        start_voltage_v=0.0,
-        min_voltage_v=0.0,
-        max_voltage_sag_v=0.0,
+        start_voltage_v=float(voltage[0]),
+        min_voltage_v=float(np.min(voltage)),
+        max_voltage_sag_v=float(max(0, voltage[0] - np.min(voltage))),
         calculated_dcir_mohm=None,
         dcir_samples_count=0,
-        peak_battery_current_a=0.0,
-        peak_phase_current_a=0.0,
-        peak_power_w=0.0,
-        energy_consumed_wh=0.0,
+        peak_battery_current_a=float(np.max(bat)),
+        peak_phase_current_a=float(np.max(phase)),
+        peak_power_w=float(np.max(power)),
+        energy_consumed_wh=max(0.0, energy),
         energy_regen_wh=0.0,
-        efficiency_wh_km=0.0,
-        max_mosfet_temp_c=0.0,
-        max_motor_temp_c=0.0,
+        efficiency_wh_km=max(0.0, energy) / distance_km if distance_km > 0 else 0.0,
+        max_mosfet_temp_c=float(np.max(mosfet)),
+        max_motor_temp_c=float(np.max(motor)),
         bottlenecks=[],
         time_s=time_s.astype(np.float32),
         speed_kmh=speed_kmh.astype(np.float32),
-        voltage_v=zeros,
-        current_bat_a=zeros,
-        current_phase_a=zeros,
-        power_w=zeros,
+        voltage_v=voltage,
+        current_bat_a=bat,
+        current_phase_a=phase,
+        power_w=power,
         duty_cycle=zeros,
-        temp_mosfet_c=zeros,
-        temp_motor_c=zeros,
+        temp_mosfet_c=mosfet,
+        temp_motor_c=motor,
         lat=lat.astype(np.float32),
         lon=lon.astype(np.float32),
     )
@@ -360,8 +403,8 @@ async def api_upload_live_ride(
         ride_id=ride_id,
         user_id=user["id"],
         vehicle_id=payload.vehicle_id,
-        title=(payload.title or "Live GPS Заезд").strip(),
-        source_type="live_gps",
+        title=(("TEST · " if payload.start_mode == "test" else "") + (payload.title or "Live GPS Заезд").strip())[:100],
+        source_type="test_simulation" if payload.start_mode == "test" else "live_gps",
         raw_file_path=raw_path,
         packed_data_path=packed_path,
         summary=summary,

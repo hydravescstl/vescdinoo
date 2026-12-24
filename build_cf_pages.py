@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 from urllib.parse import urlsplit
 
 
@@ -13,6 +14,11 @@ OUTPUT = ROOT / "cf_dist"
 JS_NAME = "vescdino_app_v8.js"
 HTML_NAME = "vescdino_ui_v6.html"
 API_MARKER = 'const API_BASE_URL = "";'
+
+
+def remove_readonly(function, path, _error) -> None:
+    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    function(path)
 
 
 def build() -> None:
@@ -37,7 +43,7 @@ def build() -> None:
     if OUTPUT.is_symlink():
         raise ValueError("Refusing to replace a symlinked build directory")
     if OUTPUT.exists():
-        shutil.rmtree(OUTPUT)
+        shutil.rmtree(OUTPUT, onerror=remove_readonly)
     shutil.copytree(SOURCE, OUTPUT)
     (OUTPUT / JS_NAME).write_text(
         script.replace(API_MARKER, f"const API_BASE_URL = {json.dumps(api_url)};"),
